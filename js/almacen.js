@@ -8,6 +8,7 @@ const inicial = () => ({
   volumen: 0.8, silencio: false, aleatorio: false, repetir: 'no',
   favoritas: [], listas: [], cola: [], base: null, indice: -1, segundo: 0, atajos: true,
   claveYt: '', soloPortada: false, acepto: '', pais: 'Todo el mundo',
+  bloqueados: {}, // videos que YouTube no dejó reproducir aquí: { id: cuándo }
 });
 
 export const datos = inicial();
@@ -18,7 +19,7 @@ function leer() {
     if (!crudo || typeof crudo !== 'object') return;
     const d = inicial();
     for (const k of Object.keys(d)) {
-      if (k in crudo && (d[k] === null || typeof crudo[k] === typeof d[k])) d[k] = crudo[k];
+      if (k in crudo && (d[k] === null || (crudo[k] !== null && typeof crudo[k] === typeof d[k]))) d[k] = crudo[k];
     }
     Object.assign(datos, d);
   } catch { /* datos dañados: se empieza de cero */ }

@@ -4,7 +4,7 @@
 //   que tiene la clave; en este equipo usa la clave que la persona pegó en Ayuda.
 // - Títulos y miniaturas viven en memoria; en disco solo se guarda el identificador del video.
 import { ErrorDeMusica } from './audius.js';
-import { datos } from './almacen.js';
+import { datos, guardar } from './almacen.js';
 
 export const esVideo = (ref) => !!ref && ref.startsWith('y:');
 export const enlaceDe = (id) => `https://www.youtube.com/watch?v=${id}`;
@@ -23,12 +23,12 @@ const sinCola = (t) => t.replace(/\s*[([][^)\]]*\b(official|oficial|videoclip)\b
 // Los audios oficiales, con la portada fija, salen en canales que YouTube llama "Artista - Topic".
 const DE_TEMA = / - (Topic|Tema)$/;
 
-function ficha(id, titulo, artista, duracion = 0) {
+function ficha(id, titulo, artista, duracion = 0, oficial) {
   const base = `https://i.ytimg.com/vi/${id}/`;
   return {
     ref: `y:${id}`, titulo: sinCola(String(titulo || '').trim()) || 'Video sin título', artista: String(artista || 'YouTube').replace(DE_TEMA, '').trim(), duracion,
     portada: { chica: `${base}mqdefault.jpg`, media: `${base}mqdefault.jpg`, grande: `${base}hqdefault.jpg`, espejos: [] },
-    enlace: enlaceDe(id), propia: false, video: true,
+    enlace: enlaceDe(id), propia: false, video: true, oficial,
   };
 }
 
@@ -150,13 +150,20 @@ const yaBuscado = new Map();
 async function pedir(q, signal) {
   if (!enEsteEquipo) return pedirPublicada(q, signal);
   const j = await api('search', { part: 'snippet', type: 'video', videoEmbeddable: 'true', videoCategoryId: '10', maxResults: '30', q }, datos.claveYt, signal);
-  return (j.items || []).filter((x) => ID.test(x.id?.videoId || '')).map(({ id, snippet: s }) => ({ id: id.videoId, titulo: sinCodigos(s.title), canal: sinCodigos(s.channelTitle), detalle: sinCodigos(s.description || '') }));
+  const v = (j.items || []).filter((x) => ID.test(x.id?.videoId || '')).map(({ id, snippet: s }) => ({ id: id.videoId, titulo: sinCodigos(s.title), canal: sinCodigos(s.channelTitle), detalle: sinCodigos(s.description || '') }));
+  if (!v.length) return v;
+  const d = await api('videos', { part: 'contentDetails,status', id: v.map((x) => x.id).join(',') }, datos.claveYt, signal).catch((e) => { if (e.name === 'AbortError') throw e; return null; });
+  if (!d) return v;
+  // Los videos con restricción de edad solo se pueden ver en YouTube. "licensedContent" es que los subió su dueño.
+  const mas = new Map((d.items || []).map((x) => [x.id, x]));
+  return v.filter((x) => { const y = mas.get(x.id); return y && y.status?.embeddable !== false && !y.contentDetails?.contentRating?.ytRating; })
+    .map((x) => { const c = mas.get(x.id).contentDetails; return { ...x, duracion: aSegundos(c?.duration), oficial: !!c?.licensedContent }; });
 }
 async function pedirPublicada(q, signal) {
-  const r = await traer(`api/youtube?q=${encodeURIComponent(q.toLocaleLowerCase('es').replace(/\s+/g, ' ').trim().slice(0, 150))}`, signal);
+  const r = await traer(`api/youtube?v=2&q=${encodeURIComponent(q.toLocaleLowerCase('es').replace(/\s+/g, ' ').trim().slice(0, 150))}`, signal);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new ErrorDeMusica({ limite: 'limite-youtube', clave: 'clave-youtube' }[j.error] || 'sin-respuesta');
-  return (j.videos || []).filter((x) => ID.test(x.id)).map((x) => ({ id: x.id, titulo: sinCodigos(x.titulo), canal: sinCodigos(x.canal), detalle: sinCodigos(x.detalle), duracion: aSegundos(x.dura) }));
+  return (j.videos || []).filter((x) => ID.test(x.id)).map((x) => ({ id: x.id, titulo: sinCodigos(x.titulo), canal: sinCodigos(x.canal), detalle: sinCodigos(x.detalle), duracion: aSegundos(x.dura), oficial: x.oficial }));
 }
 // Todos los audios oficiales llevan "Provided to YouTube by" en su descripción.
 async function pedirPortadas(texto, signal) {
@@ -180,17 +187,53 @@ async function buscarEnTodo(texto, signal, soloPortada = false) {
     yaBuscado.set(k, r);
     return r;
   }
-  let duran = new Map(hallados.map((x) => [x.id, x.duracion]));
-  if (hallados.length && enEsteEquipo) {
-    const d = await api('videos', { part: 'contentDetails', id: hallados.map((x) => x.id).join(',') }, datos.claveYt, signal).catch((e) => { if (e.name === 'AbortError') throw e; return {}; });
-    duran = new Map((d.items || []).map((x) => [x.id, aSegundos(x.contentDetails?.duration)]));
-  }
-  const r = { canciones: hallados.map((x) => ficha(x.id, x.titulo, x.canal, duran.get(x.id))), artistas: [], completa: true };
+  const r = { canciones: hallados.map((x) => ficha(x.id, x.titulo, x.canal, x.duracion, x.oficial)), artistas: [], completa: true };
   yaBuscado.set(k, r);
   return r;
 }
 
-export async function buscar(texto, signal) {
+// ---------- Videos que solo se ven en YouTube ----------
+// Las discográficas bloquean fuera de YouTube casi todas las copias que suben otras personas (sobre todo las
+// de letras), y la búsqueda no lo dice. Por eso van aparte, y la que falla se recuerda una semana.
+const SEMANA = 7 * 864e5;
+export const bloqueado = (ref) => Date.now() - (datos.bloqueados[ref.slice(2)] || 0) < SEMANA;
+export function apuntarBloqueado(ref) {
+  datos.bloqueados[ref.slice(2)] = Date.now();
+  datos.bloqueados = Object.fromEntries(Object.entries(datos.bloqueados).filter(([, t]) => Date.now() - t < SEMANA).slice(-300));
+  guardar();
+}
+
+const TIPOS = ['remix', 'slowed', 'reverb', 'sped', 'speed', 'nightcore', 'live', 'vivo', 'concierto', 'acoustic', 'acustico', 'acustica', 'cover', 'karaoke', 'instrumental', 'mix', 'mashup', 'session', '8d', 'bass', 'hora', 'hour', 'medley'];
+const ADORNOS = new Set(['letra', 'letras', 'lyric', 'lyrics', 'official', 'oficial', 'video', 'videoclip', 'clip', 'audio', 'music', 'musica', 'hd', 'hq', '4k', 'sub', 'subtitulada', 'subtitulado', 'traduccion', 'espanol', 'visualizer', 'con']);
+const trozar = (s) => limpio(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+const tipoDe = (t) => { const x = trozar(t); return TIPOS.filter((y) => x.includes(y)).join(); };
+export const pideVersion = (texto) => !!tipoDe(texto);
+// "J Balvin - 6 AM (Letra) ft. Farruko" se queda en "balvin 6 am".
+const nucleo = (f) => trozar((f.oficial === false || /\s[-–—|·]\s/.test(f.titulo) ? f.titulo : `${f.artista.replace(/vevo$/i, '')} ${f.titulo}`).replace(/[([{][^)\]}]*[)\]}]/g, ' ').replace(/\b(ft|feat|featuring)\b.*$/i, '')).filter((p) => (p.length > 1 || /\d/.test(p)) && !ADORNOS.has(p));
+
+// Busca la misma canción en un video que sí se pueda ver aquí. Con "gastar" puede hacer una búsqueda nueva.
+export async function otraVersion(f, gastar) {
+  const palabras = [...new Set(nucleo(f))]; const tipo = tipoDe(f.titulo);
+  if (!palabras.length) return null;
+  const sirve = (c) => {
+    if (c.ref === f.ref || bloqueado(c.ref) || c.oficial === false || tipoDe(c.titulo) !== tipo) return false;
+    if (f.duracion && c.duracion && Math.abs(f.duracion - c.duracion) > f.duracion * 0.2) return false;
+    const x = new Set([...trozar(c.titulo), ...trozar(c.artista)]); const junto = trozar(c.artista).join('');
+    return palabras.every((p) => x.has(p) || (p.length > 3 && junto.includes(p)));
+  };
+  for (const r of yaBuscado.values()) { const c = r.canciones.find(sirve); if (c) return c; }
+  if (!gastar) return null;
+  const r = await buscar([...palabras, ...(tipo ? tipo.split(',') : [])].filter((p, i, l) => l.indexOf(p) === i).join(' ')).catch(() => null);
+  return r?.todas.find(sirve) || null;
+}
+
+// Separa lo que suena seguro de lo que quizá no.
+function repartir(r) {
+  const vivas = r.canciones.filter((c) => !bloqueado(c.ref));
+  return { ...r, todas: vivas, canciones: vivas.filter((c) => c.oficial !== false), otras: vivas.filter((c) => c.oficial === false) };
+}
+export async function buscar(texto, signal) { return repartir(await hallar(texto, signal)); }
+async function hallar(texto, signal) {
   await alSaber;
   if (!completa()) return buscarConocidas(texto, signal);
   try { return await buscarEnTodo(texto, signal, datos.soloPortada); } catch (e) {

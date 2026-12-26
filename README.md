@@ -34,6 +34,14 @@ Sin clave salen canciones y artistas conocidos, las listas Top 100 y cualquier e
 
 Con la búsqueda completa aparece la opción **Solo portada**: pone primero los audios oficiales, que muestran la portada fija en lugar del videoclip. Se reconocen porque su descripción empieza por "Provided to YouTube by". Si ninguno coincide, salen los videos normales y se gasta una búsqueda más.
 
+## Canciones que solo se ven en YouTube
+YouTube no deja reproducir algunos videos fuera de su página, y su búsqueda no lo avisa. Casi siempre son copias subidas por otras personas (letras, audios) o videos con restricción de edad. Vaivén hace esto:
+
+- Pone primero los videos oficiales (`licensedContent`) y deja los demás en "Subidas por otras personas".
+- Quita de los resultados los que tienen restricción de edad.
+- Si un video falla, lo cambia por el oficial de la misma canción. Si no lo encuentra, pasa a la siguiente. Puede gastar una búsqueda, solo cuando la persona eligió esa canción o la tiene guardada.
+- Recuerda una semana los que fallaron para no volver a mostrarlos.
+
 ## Normas que hay que mantener
 - YouTube: el reproductor queda a la vista, sin nada encima, con sus anuncios y con un mínimo de 200 por 200. No se separa ni se descarga el sonido. Hay una sola clave por aplicación y no se comparte. [Normas](https://developers.google.com/youtube/terms/developer-policies).
 - YouTube pide aceptar una política de privacidad antes de entrar. Está en `privacidad.html`. Si cambia lo que se hace con los datos, cambia también la fecha `POLITICA` de `js/app.js` para volver a pedir permiso.

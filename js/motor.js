@@ -1,7 +1,7 @@
 // Reproducción: cola, orden aleatorio, repetición, análisis del sonido y controles del sistema.
 import { datos, guardar, audioPropio } from './almacen.js';
 import { urlDeAudio } from './audius.js';
-import { ficha, esPropia, completar, completarVideo, estaPerdida } from './catalogo.js';
+import { ficha, esPropia, completar, completarVideo, estaPerdida, recordar } from './catalogo.js';
 import * as yt from './youtube.js';
 
 export const motor = new EventTarget();
@@ -18,6 +18,7 @@ let urlLocal = null;
 let turno = 0;           // evita que una carga vieja pise a una nueva
 let fallos = 0;
 let quiere = false;      // la persona quiere que suene
+let elegida = true;      // la canción actual la eligió la persona, no le tocó por turno
 
 // ---------- Sonido ----------
 function prepararSonido() {
@@ -142,8 +143,32 @@ export function pausar() {
 }
 export const alternar = () => (quiere ? pausar() : sonar());
 
+// YouTube no deja ver ese video fuera de su página: se cambia por otro de la misma canción.
+// Si le tocó por turno y no hay otro a mano, se pasa a la siguiente sin decir nada.
+async function cambiarVideo(ref, motivo) {
+  yt.apuntarBloqueado(ref); soltar(); fallos++;
+  const mio = ++turno; const laEligio = elegida; const suya = datos.favoritas.includes(ref) || datos.listas.some((l) => l.canciones.includes(ref));
+  avisar('bloqueado-aqui', { ref }); avisar('carga', true);
+  await completarVideo(ref).catch(() => {});
+  const f = ficha(ref); const otro = f && fallos < 6 ? await yt.otraVersion(f, laEligio || suya).catch(() => null) : null;
+  if (mio !== turno || actual() !== ref) return;
+  avisar('carga', false);
+  if (otro && (laEligio || !datos.cola.includes(otro.ref))) {
+    recordar([otro]);
+    if (datos.base) datos.base = datos.base.map((r) => (r === ref ? otro.ref : r));
+    datos.cola[datos.indice] = otro.ref;
+    if (laEligio) avisar('otra-version', { ref, otra: otro.ref, motivo });
+    mover(datos.indice, quiere, laEligio);
+    return;
+  }
+  const quedan = datos.indice < datos.cola.length - 1 && fallos < 25;
+  if (laEligio || !quedan) avisar('fallo', { ref, motivo });
+  if (quedan) mover(datos.indice + 1, quiere); else { quiere = false; fallos = 0; avisar('estado'); }
+}
+
 function fallar(ref, motivo) {
   if (!quiere || actual() !== ref) return;
+  if ([100, 101, 150].includes(motivo)) { cambiarVideo(ref, motivo); return; }
   fallos++;
   avisar('fallo', { ref, motivo, seguir: fallos < 3 && navigator.onLine !== false && datos.cola.length > 1 });
   soltar();
@@ -154,7 +179,8 @@ function fallar(ref, motivo) {
 // ---------- Cola ----------
 const barajar = (l) => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 
-function mover(i, tocar = true) {
+function mover(i, tocar = true, laEligio = false) {
+  elegida = laEligio;
   datos.indice = i;
   datos.segundo = 0;
   ++turno;
@@ -173,15 +199,15 @@ export function tocarLista(refs, i = 0) {
     const primera = refs[i];
     datos.base = [...refs];
     datos.cola = [primera, ...barajar(refs.filter((_, k) => k !== i))];
-    mover(0);
+    mover(0, true, true);
   } else {
     datos.base = null;
     datos.cola = [...refs];
-    mover(i);
+    mover(i, true, true);
   }
 }
 function alPrincipio() { if (enVideo()) yt.irA(0); else audio.currentTime = 0; }
-export function saltarA(i) { if (datos.cola[i]) mover(i); }
+export function saltarA(i) { if (datos.cola[i]) mover(i, true, true); }
 
 export function siguiente(sola = false) {
   if (!datos.cola.length) return;
