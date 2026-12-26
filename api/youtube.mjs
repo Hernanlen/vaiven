@@ -1,6 +1,6 @@
 // Busca en YouTube con la clave guardada en Vercel (YOUTUBE_API_KEY). La clave nunca llega al navegador.
 // - Sin texto: dice si la búsqueda está activa.
-// - Con texto: hasta 30 videos de música, con su duración y si son oficiales. Sin los que tienen restricción de edad.
+// - Con texto: hasta 30 videos de música, con su duración, si son oficiales y si tienen restricción de edad.
 // La misma búsqueda se guarda un día en la red de Vercel, para no gastar otra de las 100 diarias.
 const API = 'https://www.googleapis.com/youtube/v3/';
 
@@ -37,8 +37,8 @@ export async function GET(request) {
     const d = videos.length ? await pedir('videos', { part: 'contentDetails,status', id: videos.map((x) => x.id).join(',') }, clave).catch(() => null) : { items: [] };
     if (d) {
       const datos = new Map((d.items || []).map((x) => [x.id, x]));
-      videos = videos.filter((x) => { const y = datos.get(x.id); return y && y.status?.embeddable !== false && !y.contentDetails?.contentRating?.ytRating; })
-        .map((x) => { const c = datos.get(x.id).contentDetails; return { ...x, dura: c?.duration || '', oficial: !!c?.licensedContent }; });
+      videos = videos.filter((x) => { const y = datos.get(x.id); return y && y.status?.embeddable !== false; })
+        .map((x) => { const c = datos.get(x.id).contentDetails; return { ...x, dura: c?.duration || '', oficial: !!c?.licensedContent, edad: !!c?.contentRating?.ytRating }; });
     }
     return responder({ videos }, 200, `public, max-age=0, s-maxage=${d ? 86400 : 60}`);
   } catch (e) {

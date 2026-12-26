@@ -240,10 +240,13 @@ movil.addEventListener('change', leerRuta);
 
 // ============ Filas ============
 const nombreDe = (f) => `${f.titulo}, de ${f.artista}`;
+// Resultados que YouTube no deja ver aquí: salen igual, pero se abren en su página.
+const soloAlla = (ref, donde) => donde.tipo === 'youtube' && (yt.bloqueado(ref) || !!ficha(ref)?.edad);
+function abrirAlla(ref) { if (m.quiereSonar()) m.pausar(); window.open(yt.enlaceDe(ref.slice(2)), '_blank', 'noopener'); }
 
 function fila(ref, i, donde) {
   const f = ficha(ref);
-  const li = el('li', { clase: yt.esVideo(ref) ? 'fila video' : 'fila', dataset: { ref, i } });
+  const li = el('li', { clase: yt.esVideo(ref) ? 'fila video' : 'fila', dataset: { ref, i } }); const alla = soloAlla(ref, donde); if (alla) li.dataset.alla = '';
   if (!f) {
     li.classList.add('ida');
     if (yt.esVideo(ref) && !estaPerdida(ref)) { li.empezar = () => llegar(li, ref, i, donde); alVerse.observe(li); }
@@ -254,7 +257,7 @@ function fila(ref, i, donde) {
     li.append(el('button', { type: 'button', clase: 'fila-boton', onclick: () => tocarFila(ref, i, donde) },
       miniatura(f),
       el('span', { clase: 'fila-texto' }, el('span', { clase: 'fila-titulo' }, f.titulo), el('span', { clase: 'fila-artista' }, f.artista)),
-      el('span', { clase: 'fila-dura' }, dura(f))));
+      el('span', { clase: 'fila-dura' }, alla ? 'Solo en YouTube' : dura(f))));
   }
   li.append(el('button', {
     type: 'button', clase: 'redondo', 'aria-haspopup': 'menu', 'aria-label': f ? `Opciones de ${f.titulo}` : 'Opciones',
@@ -270,9 +273,10 @@ function llegar(li, ref, i, donde) {
 }
 
 function tocarFila(ref, i, donde) {
+  if (soloAlla(ref, donde)) return abrirAlla(ref);
   if (donde.tipo === 'cola') return i === datos.indice ? m.alternar() : m.saltarA(i);
   if (ref === m.actual()) return m.alternar();
-  const refs = donde.refs.filter(sePuedeTocar);
+  const refs = donde.refs.filter((r) => sePuedeTocar(r) && !soloAlla(r, donde));
   m.tocarLista(refs, Math.max(0, refs.indexOf(ref)));
 }
 
@@ -289,8 +293,8 @@ function marcarActual() {
     const f = ficha(li.dataset.ref); if (!f) continue;
     const es = li.dataset.ref === ref && (ruta.vista !== 'cola' || +li.dataset.i === datos.indice);
     if (es) li.setAttribute('aria-current', 'true'); else li.removeAttribute('aria-current');
-    $('.fila-dura', li).textContent = es ? (m.quiereSonar() ? 'Suena' : 'En pausa') : dura(f);
-    $('.fila-boton', li).setAttribute('aria-label', `${es && m.quiereSonar() ? 'Pausar' : 'Reproducir'} ${nombreDe(f)}`);
+    $('.fila-dura', li).textContent = es ? (m.quiereSonar() ? 'Suena' : 'En pausa') : 'alla' in li.dataset ? 'Solo en YouTube' : dura(f);
+    $('.fila-boton', li).setAttribute('aria-label', 'alla' in li.dataset ? `Abrir en YouTube ${nombreDe(f)}` : `${es && m.quiereSonar() ? 'Pausar' : 'Reproducir'} ${nombreDe(f)}`);
   }
 }
 
@@ -336,10 +340,10 @@ function moverEn(donde, de, a) {
 
 function menuDeFila(boton, ref, i, donde) {
   const f = ficha(ref); const fav = datos.favoritas.includes(ref);
-  const n = donde.tipo === 'cola' ? datos.cola.length : donde.tipo === 'lista' ? donde.refs.length : 0;
+  const n = donde.tipo === 'cola' ? datos.cola.length : donde.tipo === 'lista' ? donde.refs.length : 0; const aqui = f && !soloAlla(ref, donde);
   abrirMenu(boton, [
-    f && donde.tipo !== 'cola' && { texto: 'Escuchar a continuación', hacer: () => { m.agregarACola([ref], true); avisar('Sonará a continuación'); } },
-    f && donde.tipo !== 'cola' && { texto: 'Añadir a la cola', hacer: () => { m.agregarACola([ref]); avisar('Añadida a la cola'); } },
+    aqui && donde.tipo !== 'cola' && { texto: 'Escuchar a continuación', hacer: () => { m.agregarACola([ref], true); avisar('Sonará a continuación'); } },
+    aqui && donde.tipo !== 'cola' && { texto: 'Añadir a la cola', hacer: () => { m.agregarACola([ref]); avisar('Añadida a la cola'); } },
     f && { texto: fav ? 'Quitar de favoritas' : 'Guardar en favoritas', hacer: () => cambiarFavorita(ref) },
     f && { texto: 'Añadir a una lista', hacer: () => elegirLista(ref) },
     n > 1 && !donde.filtrada && i > 0 && { texto: 'Subir', hacer: () => moverEn(donde, i, i - 1) },
@@ -512,10 +516,10 @@ function grupoVideos(x) {
   const mas = v.refs.length > ver.length && boton(`Ver ${v.refs.length - ver.length} más`, 'segundo', () => { v.todas = true; pintarLista(); $(`.fila.video[data-i="6"] .fila-boton`, lista)?.focus({ preventScroll: true }); });
   if (v.enlace) return partes;
   if (v.completa) {
-    // Si pide una versión (slowed, remix, en vivo) o hay pocas oficiales, las demás salen sin tocar nada.
-    const abiertas = v.verOtras || v.refs.length < 4 || yt.pideVersion(x.texto); const n = v.otras.length;
-    if (mas || (n && !abiertas)) partes.push(el('div', { clase: 'acciones' }, mas, n > 0 && !abiertas && boton(n === 1 ? 'Ver 1 de otra persona' : `Ver ${n} de otras personas`, 'segundo', () => { v.verOtras = true; pintarLista(); $('#otras ~ .canciones .fila-boton')?.focus({ preventScroll: true }); $('#otras')?.scrollIntoView({ block: 'start' }); })));
-    if (n && abiertas) partes.push(el('h2', { clase: 'grupo', id: 'otras' }, 'Subidas por otras personas'), el('p', { clase: 'nota' }, 'YouTube bloquea algunas aquí. Si una no suena, Vaivén busca la oficial.'), pintarFilas(v.otras.map((r, i) => [r, i + 1000]), { tipo: 'youtube', refs: v.otras }));
+    if (mas) partes.push(el('div', { clase: 'acciones' }, mas));
+    const otras = v.verOtras ? v.otras : v.otras.slice(0, 6); const faltan = v.otras.length - otras.length;
+    if (otras.length) partes.push(el('h2', { clase: 'grupo', id: 'otras' }, 'Subidas por otras personas'), el('p', { clase: 'nota' }, 'Algunas solo se ven en YouTube. Si eliges una, podrás abrirla allí.'), pintarFilas(otras.map((r, i) => [r, i + 1000]), { tipo: 'youtube', refs: v.otras }));
+    if (faltan) partes.push(el('div', { clase: 'acciones' }, boton(`Ver ${faltan} más`, 'segundo', () => { v.verOtras = true; pintarLista(); $('.fila[data-i="1006"] .fila-boton', lista)?.focus({ preventScroll: true }); })));
     return partes;
   }
   return [...partes, !v.aviso && el('p', { clase: 'nota pista' }, yt.enEsteEquipo ? 'Aquí salen canciones y artistas conocidos. Para encontrar cualquier otra, activa la búsqueda completa.' : 'Aquí salen canciones y artistas conocidos. Para escuchar cualquier otra, pega su enlace de YouTube en el buscador.'),
@@ -598,7 +602,7 @@ async function traer(ya = false) {
   }
   alLlegarResultados();
 }
-function tocarPrimera() { $('.fila-boton', lista)?.click(); }
+function tocarPrimera() { $('.fila:not([data-alla]) .fila-boton', lista)?.click(); }
 
 let pausaBusqueda = 0; let buscado = '';
 function escribir(ya) {
@@ -803,17 +807,14 @@ m.motor.addEventListener('cola', () => { if (ruta.vista === 'cola') pintarLista(
 m.motor.addEventListener('carga', (e) => cargando(e.detail && m.quiereSonar()));
 m.motor.addEventListener('bloqueado', () => avisar('Toca el video para que empiece'));
 m.motor.addEventListener('final', () => avisar('Esta es la última canción de la cola'));
-// El video que YouTube no deja ver aquí desaparece de los resultados.
-m.motor.addEventListener('bloqueado-aqui', (e) => {
-  const v = explorar.video; const quedan = (l) => l.filter((r) => r !== e.detail.ref); v.refs = quedan(v.refs); v.otras = quedan(v.otras);
-  if (ruta.vista === 'explorar') pintarLista();
-});
-m.motor.addEventListener('otra-version', (e) => avisar(`${e.detail.motivo === 100 ? 'Ese video ya no está disponible' : 'Ese video solo se ve en YouTube'}. Suena el de ${ficha(e.detail.otra).artista}`));
+// El video que YouTube no deja ver aquí queda marcado en los resultados.
+m.motor.addEventListener('bloqueado-aqui', () => { if (ruta.vista === 'explorar') pintarLista(); });
+m.motor.addEventListener('otra-version', (e) => avisar(`${e.detail.motivo === 100 ? 'Ese video ya no está disponible' : 'Ese video solo se ve en YouTube'}. Aquí suena el de ${ficha(e.detail.otra).artista}`, e.detail.motivo !== 100 && { texto: 'Abrirlo', hacer: () => abrirAlla(e.detail.ref) }));
 m.motor.addEventListener('fallo', (e) => {
   const f = ficha(e.detail.ref); const id = yt.esVideo(e.detail.ref) && e.detail.ref.slice(2);
   if (id && e.detail.motivo) {
     const nombre = f?.titulo || 'Este video';
-    avisar([101, 150].includes(e.detail.motivo) ? `${nombre} solo se puede ver en YouTube` : `${nombre} no está disponible`, { texto: 'Abrir', hacer: () => window.open(yt.enlaceDe(id), '_blank', 'noopener') });
+    avisar([101, 150].includes(e.detail.motivo) ? `${nombre} solo se puede ver en YouTube` : `${nombre} no está disponible`, { texto: 'Abrir', hacer: () => abrirAlla(e.detail.ref) });
     return;
   }
   avisar(navigator.onLine === false && !f?.propia ? 'No hay internet. Puedes escuchar tus propias canciones.' : `No se pudo reproducir ${f?.titulo || 'la canción'}`);

@@ -38,9 +38,9 @@ Con la búsqueda completa aparece la opción **Solo portada**: pone primero los 
 YouTube no deja reproducir algunos videos fuera de su página, y su búsqueda no lo avisa. Casi siempre son copias subidas por otras personas (letras, audios) o videos con restricción de edad. Vaivén hace esto:
 
 - Pone primero los videos oficiales (`licensedContent`) y deja los demás en "Subidas por otras personas".
-- Quita de los resultados los que tienen restricción de edad.
-- Si un video falla, lo cambia por el oficial de la misma canción. Si no lo encuentra, pasa a la siguiente. Puede gastar una búsqueda, solo cuando la persona eligió esa canción o la tiene guardada.
-- Recuerda una semana los que fallaron para no volver a mostrarlos.
+- Muestra también los que no se pueden ver aquí (restricción de edad o ya fallaron), marcados "Solo en YouTube". Al elegirlos se abren en YouTube.
+- Si un video falla, lo cambia por el oficial de la misma canción y ofrece abrir el elegido en YouTube. Si no lo encuentra, pasa a la siguiente. Puede gastar una búsqueda, solo cuando la persona eligió esa canción o la tiene guardada.
+- Recuerda una semana los que fallaron para marcarlos.
 
 ## Normas que hay que mantener
 - YouTube: el reproductor queda a la vista, sin nada encima, con sus anuncios y con un mínimo de 200 por 200. No se separa ni se descarga el sonido. Hay una sola clave por aplicación y no se comparte. [Normas](https://developers.google.com/youtube/terms/developer-policies).
