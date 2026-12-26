@@ -4,6 +4,8 @@ Reproductor de música que funciona en el navegador y se puede instalar como apl
 
 Página publicada: https://vaiven-topaz.vercel.app
 
+Aplicación para Android: https://github.com/Hernanlen/vaiven-android
+
 ## Abrirlo en este equipo
 Hace falta un servidor local, porque los módulos y la instalación no funcionan abriendo el archivo directamente. Sirve cualquiera, por ejemplo `npx serve`. Ábrelo como `localhost`.
 
@@ -12,6 +14,7 @@ Hace falta un servidor local, porque los módulos y la instalación no funcionan
 |---|---|
 | `js/youtube.js` | Busca videos, lee enlaces pegados y maneja el reproductor oficial de YouTube |
 | `api/youtube.mjs` | Función de Vercel que busca en YouTube con la clave oculta |
+| `.well-known/assetlinks.json` | Une la página con la aplicación de Android; si cambia la firma de la app, hay que cambiarlo |
 | `js/audius.js` | Busca y pide canciones a Audius |
 | `js/motor.js` | Reproducción, cola, aleatorio, repetir, pantalla bloqueada |
 | `js/escena.js` | La tela que se mueve con el sonido (WebGL 2) |

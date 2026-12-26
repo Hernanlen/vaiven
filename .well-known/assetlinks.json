@@ -1,0 +1,10 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.github.hernanlen.vaiven",
+      "sha256_cert_fingerprints": ["74:58:27:CB:8D:0D:85:E0:08:FA:DE:EC:75:B2:50:5B:CC:B6:49:5B:59:B0:BD:E3:B4:DF:3B:14:52:AE:FE:BC"]
+    }
+  }
+]
