@@ -1,0 +1,15 @@
+# Vercel
+.vercel/
+
+# Claves
+.env
+.env.*
+
+# Herramientas de diseño
+.impeccable/
+.taste-skill/
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
