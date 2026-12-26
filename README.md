@@ -2,7 +2,7 @@
 
 Reproductor de música que funciona en el navegador y se puede instalar como aplicación. HTML, CSS y JavaScript, sin cuentas y sin librerías.
 
-Página publicada: https://vaiven.vercel.app
+Página publicada: https://vaiven-topaz.vercel.app
 
 ## Abrirlo en este equipo
 Hace falta un servidor local, porque los módulos y la instalación no funcionan abriendo el archivo directamente. Sirve cualquiera, por ejemplo `npx serve`. Ábrelo como `localhost`.
