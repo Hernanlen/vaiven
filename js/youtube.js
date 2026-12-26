@@ -149,21 +149,21 @@ const yaBuscado = new Map();
 
 async function pedir(q, signal) {
   if (!enEsteEquipo) return pedirPublicada(q, signal);
-  const j = await api('search', { part: 'snippet', type: 'video', videoEmbeddable: 'true', videoCategoryId: '10', maxResults: '30', q }, datos.claveYt, signal);
+  const j = await api('search', { part: 'snippet', type: 'video', videoCategoryId: '10', maxResults: '50', q }, datos.claveYt, signal);
   const v = (j.items || []).filter((x) => ID.test(x.id?.videoId || '')).map(({ id, snippet: s }) => ({ id: id.videoId, titulo: sinCodigos(s.title), canal: sinCodigos(s.channelTitle), detalle: sinCodigos(s.description || '') }));
   if (!v.length) return v;
   const d = await api('videos', { part: 'contentDetails,status', id: v.map((x) => x.id).join(',') }, datos.claveYt, signal).catch((e) => { if (e.name === 'AbortError') throw e; return null; });
   if (!d) return v;
-  // Los videos con restricción de edad solo se pueden ver en YouTube. "licensedContent" es que los subió su dueño.
+  // Los que tienen restricción de edad o no se dejan insertar solo se ven en YouTube. "licensedContent" es que los subió su dueño.
   const mas = new Map((d.items || []).map((x) => [x.id, x]));
-  return v.filter((x) => { const y = mas.get(x.id); return y && y.status?.embeddable !== false; })
-    .map((x) => { const c = mas.get(x.id).contentDetails; return { ...x, duracion: aSegundos(c?.duration), oficial: !!c?.licensedContent, edad: !!c?.contentRating?.ytRating }; });
+  return v.filter((x) => mas.has(x.id))
+    .map((x) => { const { contentDetails: c, status: s } = mas.get(x.id); return { ...x, duracion: aSegundos(c?.duration), oficial: !!c?.licensedContent, soloAlla: s?.embeddable === false || !!c?.contentRating?.ytRating }; });
 }
 async function pedirPublicada(q, signal) {
-  const r = await traer(`api/youtube?v=3&q=${encodeURIComponent(q.toLocaleLowerCase('es').replace(/\s+/g, ' ').trim().slice(0, 150))}`, signal);
+  const r = await traer(`api/youtube?v=4&q=${encodeURIComponent(q.toLocaleLowerCase('es').replace(/\s+/g, ' ').trim().slice(0, 150))}`, signal);
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new ErrorDeMusica({ limite: 'limite-youtube', clave: 'clave-youtube' }[j.error] || 'sin-respuesta');
-  return (j.videos || []).filter((x) => ID.test(x.id)).map((x) => ({ id: x.id, titulo: sinCodigos(x.titulo), canal: sinCodigos(x.canal), detalle: sinCodigos(x.detalle), duracion: aSegundos(x.dura), oficial: x.oficial, edad: x.edad }));
+  return (j.videos || []).filter((x) => ID.test(x.id)).map((x) => ({ id: x.id, titulo: sinCodigos(x.titulo), canal: sinCodigos(x.canal), detalle: sinCodigos(x.detalle), duracion: aSegundos(x.dura), oficial: x.oficial, soloAlla: x.soloAlla }));
 }
 // Todos los audios oficiales llevan "Provided to YouTube by" en su descripción.
 async function pedirPortadas(texto, signal) {
@@ -187,7 +187,7 @@ async function buscarEnTodo(texto, signal, soloPortada = false) {
     yaBuscado.set(k, r);
     return r;
   }
-  const r = { canciones: hallados.map((x) => ({ ...ficha(x.id, x.titulo, x.canal, x.duracion, x.oficial), edad: !!x.edad })), artistas: [], completa: true };
+  const r = { canciones: hallados.map((x) => ({ ...ficha(x.id, x.titulo, x.canal, x.duracion, x.oficial), soloAlla: !!x.soloAlla })), artistas: [], completa: true };
   yaBuscado.set(k, r);
   return r;
 }
@@ -215,7 +215,7 @@ export async function otraVersion(f, gastar) {
   const palabras = [...new Set(nucleo(f))]; const tipo = tipoDe(f.titulo);
   if (!palabras.length) return null;
   const sirve = (c) => {
-    if (c.ref === f.ref || c.edad || bloqueado(c.ref) || c.oficial === false || tipoDe(c.titulo) !== tipo) return false;
+    if (c.ref === f.ref || c.soloAlla || bloqueado(c.ref) || c.oficial === false || tipoDe(c.titulo) !== tipo) return false;
     if (f.duracion && c.duracion && Math.abs(f.duracion - c.duracion) > f.duracion * 0.2) return false;
     const x = new Set([...trozar(c.titulo), ...trozar(c.artista)]); const junto = trozar(c.artista).join('');
     return palabras.every((p) => x.has(p) || (p.length > 3 && junto.includes(p)));

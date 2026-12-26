@@ -241,7 +241,7 @@ movil.addEventListener('change', leerRuta);
 // ============ Filas ============
 const nombreDe = (f) => `${f.titulo}, de ${f.artista}`;
 // Resultados que YouTube no deja ver aquí: salen igual, pero se abren en su página.
-const soloAlla = (ref, donde) => donde.tipo === 'youtube' && (yt.bloqueado(ref) || !!ficha(ref)?.edad);
+const soloAlla = (ref, donde) => donde.tipo === 'youtube' && (yt.bloqueado(ref) || !!ficha(ref)?.soloAlla);
 function abrirAlla(ref) { if (m.quiereSonar()) m.pausar(); window.open(yt.enlaceDe(ref.slice(2)), '_blank', 'noopener'); }
 
 function fila(ref, i, donde) {

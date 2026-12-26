@@ -1,6 +1,6 @@
 // Busca en YouTube con la clave guardada en Vercel (YOUTUBE_API_KEY). La clave nunca llega al navegador.
 // - Sin texto: dice si la búsqueda está activa.
-// - Con texto: hasta 30 videos de música, con su duración, si son oficiales y si tienen restricción de edad.
+// - Con texto: hasta 50 videos de música, con su duración, si son oficiales y si solo se pueden ver en YouTube.
 // La misma búsqueda se guarda un día en la red de Vercel, para no gastar otra de las 100 diarias.
 const API = 'https://www.googleapis.com/youtube/v3/';
 
@@ -32,13 +32,13 @@ export async function GET(request) {
   if (!clave) return responder({ error: 'clave' }, 503);
   if (q.length > 150) return responder({ error: 'texto-largo' }, 400);
   try {
-    const j = await pedir('search', { part: 'snippet', type: 'video', videoEmbeddable: 'true', videoCategoryId: '10', maxResults: '30', q }, clave);
+    const j = await pedir('search', { part: 'snippet', type: 'video', videoCategoryId: '10', maxResults: '50', q }, clave);
     let videos = (j.items || []).filter((x) => x.id?.videoId).map(({ id, snippet: s }) => ({ id: id.videoId, titulo: s.title, canal: s.channelTitle, detalle: s.description || '' }));
     const d = videos.length ? await pedir('videos', { part: 'contentDetails,status', id: videos.map((x) => x.id).join(',') }, clave).catch(() => null) : { items: [] };
     if (d) {
       const datos = new Map((d.items || []).map((x) => [x.id, x]));
-      videos = videos.filter((x) => { const y = datos.get(x.id); return y && y.status?.embeddable !== false; })
-        .map((x) => { const c = datos.get(x.id).contentDetails; return { ...x, dura: c?.duration || '', oficial: !!c?.licensedContent, edad: !!c?.contentRating?.ytRating }; });
+      videos = videos.filter((x) => datos.has(x.id))
+        .map((x) => { const { contentDetails: c, status: s } = datos.get(x.id); return { ...x, dura: c?.duration || '', oficial: !!c?.licensedContent, soloAlla: s?.embeddable === false || !!c?.contentRating?.ytRating }; });
     }
     return responder({ videos }, 200, `public, max-age=0, s-maxage=${d ? 86400 : 60}`);
   } catch (e) {
