@@ -14,11 +14,13 @@ audio.preservesPitch = true;
 
 let contexto; let analizador; let ganancia;
 let cargada = null;      // referencia que tiene el elemento de audio o el reproductor de YouTube
+let enYt = false;        // la que suena está en el reproductor oficial de YouTube
 let urlLocal = null;
 let turno = 0;           // evita que una carga vieja pise a una nueva
 let fallos = 0;
 let quiere = false;      // la persona quiere que suene
 let elegida = true;      // la canción actual la eligió la persona, no le tocó por turno
+const porAudio = new Set(); // videos de YouTube que suenan con <audio> (solo sonido)
 
 // ---------- Sonido ----------
 function prepararSonido() {
@@ -62,8 +64,10 @@ export function silenciar(s = !datos.silencio) {
 
 // ---------- Estado ----------
 export const actual = () => datos.cola[datos.indice] ?? null;
-export const esVideo = () => yt.esVideo(actual());
-const enVideo = () => yt.esVideo(cargada);
+// Un video de YouTube va por el reproductor oficial salvo que ya se sepa que solo se puede oír.
+const usaAudio = (ref) => !!ref && (!yt.esVideo(ref) || porAudio.has(ref) || !!ficha(ref)?.soloAlla);
+export const esVideo = () => yt.esVideo(actual()) && !usaAudio(actual());
+const enVideo = () => !!cargada && enYt;
 export const enReproductor = () => cargada;
 export const suena = () => quiere && (enVideo() ? yt.suena() : !audio.paused);
 export const quiereSonar = () => quiere;
@@ -79,7 +83,8 @@ export const duracion = () => {
 };
 
 function soltar() {
-  if (enVideo()) yt.parar();
+  if (enYt) yt.parar();
+  enYt = false;
   marcarPaso(false);
   audio.pause();
   audio.removeAttribute('src');
@@ -91,20 +96,24 @@ function soltar() {
 async function cargar(ref, desde = 0) {
   const mio = ++turno;
   let src;
-  if (yt.esVideo(ref)) {
-    if (cargada && !enVideo()) soltar();
+  if (yt.esVideo(ref) && !usaAudio(ref)) {
+    if (cargada && !enYt) soltar();
+    enYt = true;
     cargada = ref;
     avisar('carga', true); avisar('estado');
     const listo = await yt.cargar(ref.slice(2), desde);
     return listo && mio === turno;
   }
-  if (enVideo()) soltar();
+  if (enYt) soltar();
   if (esPropia(ref)) {
     const b = await audioPropio(ref.slice(2)).catch(() => null);
     if (mio !== turno) return false;
     if (!b) throw new Error('falta-archivo');
     if (urlLocal) URL.revokeObjectURL(urlLocal);
     src = urlLocal = URL.createObjectURL(b);
+  } else if (yt.esVideo(ref)) {
+    porAudio.add(ref);
+    src = `api/audio?id=${encodeURIComponent(ref.slice(2))}`;
   } else src = urlDeAudio(ref);
   cargada = ref;
   audio.src = src;
@@ -120,7 +129,7 @@ export async function sonar() {
   const ref = actual();
   if (!ref) return;
   quiere = true;
-  if (!yt.esVideo(ref)) prepararSonido();
+  if (usaAudio(ref)) prepararSonido();
   avisar('estado');
   try {
     if (cargada !== ref) {
@@ -168,7 +177,30 @@ async function cambiarVideo(ref, motivo) {
 
 function fallar(ref, motivo) {
   if (!quiere || actual() !== ref) return;
-  if ([100, 101, 150].includes(motivo)) { cambiarVideo(ref, motivo); return; }
+  if (yt.esVideo(ref)) {
+    // El reproductor oficial no deja ver el video: se prueba a oírlo con el mismo audio.
+    if ([101, 150].includes(motivo) && !usaAudio(ref)) {
+      const segundo = yt.segundo() || datos.segundo || 0;
+      porAudio.add(ref); soltar();
+      datos.segundo = segundo;
+      avisar('cancion'); avisar('estado');
+      sonar();
+      return;
+    }
+    if (usaAudio(ref)) {
+      const cod = motivo && typeof motivo === 'object' ? motivo.audio : 0;
+      if (cod === 2 || navigator.onLine === false) {
+        fallos++;
+        avisar('fallo', { ref, motivo: 0, seguir: false });
+        quiere = false; soltar(); avisar('estado');
+        return;
+      }
+      yt.apuntarBloqueado(ref);
+      cambiarVideo(ref, 150);
+      return;
+    }
+    if ([100, 101, 150].includes(motivo)) { cambiarVideo(ref, motivo); return; }
+  }
   fallos++;
   avisar('fallo', { ref, motivo, seguir: fallos < 3 && navigator.onLine !== false && datos.cola.length > 1 });
   soltar();
@@ -323,7 +355,9 @@ audio.addEventListener('pause', () => {
   // El sistema puede pausar por su cuenta (una llamada, unos audífonos desconectados).
   if (quiere && !audio.ended && audio.src && !audio.error && cargada === actual() && audio.readyState > 2) { quiere = false; avisar('estado'); }
 });
-audio.addEventListener('error', () => { if (audio.getAttribute('src') && cargada) { avisar('carga', false); fallar(cargada); } });
+audio.addEventListener('error', () => {
+  if (audio.getAttribute('src') && cargada) { avisar('carga', false); fallar(cargada, { audio: audio.error?.code || 0 }); }
+});
 addEventListener('pagehide', () => { recordarSegundo(true); });
 
 // ---------- Eventos del reproductor de YouTube ----------

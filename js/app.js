@@ -109,8 +109,10 @@ new ResizeObserver(acomodar).observe($('.titulo'));
 let pintada = null; let vez = 0;
 async function pintarPortada() {
   const f = ficha(m.actual());
-  if (!f || pintada === f.ref) return;
-  pintada = f.ref; const mia = ++vez;
+  // Si el mismo video pasa del reproductor oficial al solo sonido, hay que pintar la portada.
+  const clave = f && `${f.ref}|${m.esVideo() ? 'video' : 'portada'}`;
+  if (!f || pintada === clave) return;
+  pintada = clave; const mia = ++vez;
   let img = f.portada ? await cargarImagen(f, 'media') : null;
   if (mia !== vez) return;
   img ||= portadaTejida(`${f.titulo}${f.artista}`);
@@ -118,7 +120,7 @@ async function pintarPortada() {
   for (const [k, v] of Object.entries(p)) document.documentElement.style.setProperty(`--${k}`, v);
   const rgb = aRgb(p.fondo);
   $('meta[name="theme-color"]').content = `#${rgb.map((v) => Math.round(v * 255).toString(16).padStart(2, '0')).join('')}`;
-  if (f.video) {
+  if (f.video && m.esVideo()) {
     $('#video-imagen').src = f.portada.grande;
     escena?.fondo(rgb); escena?.portada(img.tagName === 'IMG' ? franjasDe(img, tejidoVertical) : img);
     return;
@@ -240,13 +242,11 @@ movil.addEventListener('change', leerRuta);
 
 // ============ Filas ============
 const nombreDe = (f) => `${f.titulo}, de ${f.artista}`;
-// Resultados que YouTube no deja ver aquí: salen igual, pero se abren en su página.
-const soloAlla = (ref, donde) => donde.tipo === 'youtube' && (yt.bloqueado(ref) || !!ficha(ref)?.soloAlla);
 function abrirAlla(ref) { if (m.quiereSonar()) m.pausar(); window.open(yt.enlaceDe(ref.slice(2)), '_blank', 'noopener'); }
 
 function fila(ref, i, donde) {
   const f = ficha(ref);
-  const li = el('li', { clase: yt.esVideo(ref) ? 'fila video' : 'fila', dataset: { ref, i } }); const alla = soloAlla(ref, donde); if (alla) li.dataset.alla = '';
+  const li = el('li', { clase: yt.esVideo(ref) ? 'fila video' : 'fila', dataset: { ref, i } });
   if (!f) {
     li.classList.add('ida');
     if (yt.esVideo(ref) && !estaPerdida(ref)) { li.empezar = () => llegar(li, ref, i, donde); alVerse.observe(li); }
@@ -257,7 +257,7 @@ function fila(ref, i, donde) {
     li.append(el('button', { type: 'button', clase: 'fila-boton', onclick: () => tocarFila(ref, i, donde) },
       miniatura(f),
       el('span', { clase: 'fila-texto' }, el('span', { clase: 'fila-titulo' }, f.titulo), el('span', { clase: 'fila-artista' }, f.artista)),
-      el('span', { clase: 'fila-dura' }, alla ? 'Solo en YouTube' : dura(f))));
+      el('span', { clase: 'fila-dura' }, dura(f))));
   }
   li.append(el('button', {
     type: 'button', clase: 'redondo', 'aria-haspopup': 'menu', 'aria-label': f ? `Opciones de ${f.titulo}` : 'Opciones',
@@ -273,10 +273,9 @@ function llegar(li, ref, i, donde) {
 }
 
 function tocarFila(ref, i, donde) {
-  if (soloAlla(ref, donde)) return abrirAlla(ref);
   if (donde.tipo === 'cola') return i === datos.indice ? m.alternar() : m.saltarA(i);
   if (ref === m.actual()) return m.alternar();
-  const refs = donde.refs.filter((r) => sePuedeTocar(r) && !soloAlla(r, donde));
+  const refs = donde.refs.filter((r) => sePuedeTocar(r));
   m.tocarLista(refs, Math.max(0, refs.indexOf(ref)));
 }
 
@@ -293,8 +292,8 @@ function marcarActual() {
     const f = ficha(li.dataset.ref); if (!f) continue;
     const es = li.dataset.ref === ref && (ruta.vista !== 'cola' || +li.dataset.i === datos.indice);
     if (es) li.setAttribute('aria-current', 'true'); else li.removeAttribute('aria-current');
-    $('.fila-dura', li).textContent = es ? (m.quiereSonar() ? 'Suena' : 'En pausa') : 'alla' in li.dataset ? 'Solo en YouTube' : dura(f);
-    $('.fila-boton', li).setAttribute('aria-label', 'alla' in li.dataset ? `Abrir en YouTube ${nombreDe(f)}` : `${es && m.quiereSonar() ? 'Pausar' : 'Reproducir'} ${nombreDe(f)}`);
+    $('.fila-dura', li).textContent = es ? (m.quiereSonar() ? 'Suena' : 'En pausa') : dura(f);
+    $('.fila-boton', li).setAttribute('aria-label', `${es && m.quiereSonar() ? 'Pausar' : 'Reproducir'} ${nombreDe(f)}`);
   }
 }
 
@@ -340,7 +339,7 @@ function moverEn(donde, de, a) {
 
 function menuDeFila(boton, ref, i, donde) {
   const f = ficha(ref); const fav = datos.favoritas.includes(ref);
-  const n = donde.tipo === 'cola' ? datos.cola.length : donde.tipo === 'lista' ? donde.refs.length : 0; const aqui = f && !soloAlla(ref, donde);
+  const n = donde.tipo === 'cola' ? datos.cola.length : donde.tipo === 'lista' ? donde.refs.length : 0; const aqui = !!f;
   abrirMenu(boton, [
     aqui && donde.tipo !== 'cola' && { texto: 'Escuchar a continuación', hacer: () => { m.agregarACola([ref], true); avisar('Sonará a continuación'); } },
     aqui && donde.tipo !== 'cola' && { texto: 'Añadir a la cola', hacer: () => { m.agregarACola([ref]); avisar('Añadida a la cola'); } },
@@ -518,7 +517,7 @@ function grupoVideos(x) {
   if (v.completa) {
     if (mas) partes.push(el('div', { clase: 'acciones' }, mas));
     const otras = v.verOtras ? v.otras : v.otras.slice(0, 6); const faltan = v.otras.length - otras.length;
-    if (otras.length) partes.push(el('h2', { clase: 'grupo', id: 'otras' }, 'Subidas por otras personas'), el('p', { clase: 'nota' }, 'Algunas solo se ven en YouTube. Si eliges una, podrás abrirla allí.'), pintarFilas(otras.map((r, i) => [r, i + 1000]), { tipo: 'youtube', refs: v.otras }));
+    if (otras.length) partes.push(el('h2', { clase: 'grupo', id: 'otras' }, 'Subidas por otras personas'), el('p', { clase: 'nota' }, 'Si alguna no se deja ver aquí, Vaivén reproduce solo su sonido.'), pintarFilas(otras.map((r, i) => [r, i + 1000]), { tipo: 'youtube', refs: v.otras }));
     if (faltan) partes.push(el('div', { clase: 'acciones' }, boton(`Ver ${faltan} más`, 'segundo', () => { v.verOtras = true; pintarLista(); $('.fila[data-i="1006"] .fila-boton', lista)?.focus({ preventScroll: true }); })));
     return partes;
   }
@@ -602,7 +601,7 @@ async function traer(ya = false) {
   }
   alLlegarResultados();
 }
-function tocarPrimera() { $('.fila:not([data-alla]) .fila-boton', lista)?.click(); }
+function tocarPrimera() { $('.fila .fila-boton', lista)?.click(); }
 
 let pausaBusqueda = 0; let buscado = '';
 function escribir(ya) {
@@ -734,7 +733,7 @@ let buscandoPunto = false; let empezo = false; let esperaCarga = 0;
 function pintarCancion() {
   const f = ficha(m.actual());
   $('#titulo').textContent = f ? f.titulo : datos.cola.length ? 'Cargando música' : 'Elige una canción';
-  $('#artista').textContent = f ? (f.video ? `${f.artista}, en YouTube` : f.artista) : datos.cola.length ? '' : 'Busca una o añade las tuyas';
+  $('#artista').textContent = f ? (f.video ? `${f.artista}, ${m.esVideo() ? 'en YouTube' : 'solo audio'}` : f.artista) : datos.cola.length ? '' : 'Busca una o añade las tuyas';
   $('#mini-titulo').textContent = f?.titulo || ''; $('#mini-artista').textContent = f?.artista || '';
   $('#mini').classList.toggle('vacia', !f);
   ponerPortada($('#mini-portada'), f);
@@ -807,14 +806,14 @@ m.motor.addEventListener('cola', () => { if (ruta.vista === 'cola') pintarLista(
 m.motor.addEventListener('carga', (e) => cargando(e.detail && m.quiereSonar()));
 m.motor.addEventListener('bloqueado', () => avisar('Toca el video para que empiece'));
 m.motor.addEventListener('final', () => avisar('Esta es la última canción de la cola'));
-// El video que YouTube no deja ver aquí queda marcado en los resultados.
+// Si un video no se pudo ver y se busca otro, se refresca la lista.
 m.motor.addEventListener('bloqueado-aqui', () => { if (ruta.vista === 'explorar') pintarLista(); });
-m.motor.addEventListener('otra-version', (e) => avisar(`${e.detail.motivo === 100 ? 'Ese video ya no está disponible' : 'Ese video solo se ve en YouTube'}. Aquí suena el de ${ficha(e.detail.otra).artista}`, e.detail.motivo !== 100 && { texto: 'Abrirlo', hacer: () => abrirAlla(e.detail.ref) }));
+m.motor.addEventListener('otra-version', (e) => avisar(`${e.detail.motivo === 100 ? 'Ese video ya no está disponible' : 'Ese video no se pudo reproducir aquí'}. Aquí suena el de ${ficha(e.detail.otra).artista}`, e.detail.motivo !== 100 && { texto: 'Abrirlo', hacer: () => abrirAlla(e.detail.ref) }));
 m.motor.addEventListener('fallo', (e) => {
   const f = ficha(e.detail.ref); const id = yt.esVideo(e.detail.ref) && e.detail.ref.slice(2);
   if (id && e.detail.motivo) {
     const nombre = f?.titulo || 'Este video';
-    avisar([101, 150].includes(e.detail.motivo) ? `${nombre} solo se puede ver en YouTube` : `${nombre} no está disponible`, { texto: 'Abrir', hacer: () => abrirAlla(e.detail.ref) });
+    avisar([101, 150].includes(e.detail.motivo) ? `${nombre} no se pudo reproducir aquí. Ábrelo en YouTube` : `${nombre} no está disponible`, { texto: 'Abrir', hacer: () => abrirAlla(e.detail.ref) });
     return;
   }
   avisar(navigator.onLine === false && !f?.propia ? 'No hay internet. Puedes escuchar tus propias canciones.' : `No se pudo reproducir ${f?.titulo || 'la canción'}`);
@@ -868,7 +867,7 @@ async function ayuda() {
     ],
     movil.matches && [el('h3', {}, 'Gestos'), el('p', {}, 'Toca la portada para pausar. Deslízala hacia un lado para cambiar de canción.')],
     el('h3', {}, 'De dónde sale la música'),
-    el('p', {}, 'Los videos se ven con el reproductor oficial de YouTube, con sus anuncios si los tiene. Por sus normas el video queda a la vista y la portada no puede moverse con su sonido.'),
+    el('p', {}, 'Los videos se ven con el reproductor oficial de YouTube, con sus anuncios si los tiene. Si un video no se deja ver fuera de YouTube, Vaivén intenta reproducir solo su sonido.'),
     el('p', {}, 'También puedes pegar en el buscador el enlace de un video o de una lista de YouTube.'),
     (yt.enEsteEquipo || yt.completa()) && el('p', {}, 'Con la búsqueda completa puedes elegir Solo portada: salen primero los audios oficiales, que muestran la portada fija en lugar del videoclip.'),
     el('p', {}, 'Al usarlo aceptas las ', fuera('https://www.youtube.com/t/terms', 'Condiciones de YouTube'), ' y la ', fuera('https://policies.google.com/privacy', 'Política de privacidad de Google'), '.'),
@@ -887,7 +886,7 @@ $('#ayuda').addEventListener('click', ayuda);
 addEventListener('online', () => { if (explorar.estado === 'error') traer(); if (datos.cola.length && !ficha(m.actual())) m.recuperar().catch(() => {}); });
 
 // YouTube pide que se acepte la política de privacidad antes de usar la página publicada.
-const POLITICA = '2026-12-26-2';
+const POLITICA = '2026-12-27-1';
 function pedirPermiso() {
   if (yt.enEsteEquipo || datos.acepto === POLITICA) return;
   const respuesta = ventana('Escucha con Vaivén',

@@ -1,6 +1,6 @@
 // Busca en YouTube con la clave guardada en Vercel (YOUTUBE_API_KEY). La clave nunca llega al navegador.
 // - Sin texto: dice si la búsqueda está activa.
-// - Con texto: hasta 50 videos de música, con su duración, si son oficiales y si solo se pueden ver en YouTube.
+// - Con texto: hasta 50 videos de música, con su duración, si son oficiales y si no se dejan insertar fuera de YouTube.
 // La misma búsqueda se guarda un día en la red de Vercel, para no gastar otra de las 100 diarias.
 const API = 'https://www.googleapis.com/youtube/v3/';
 

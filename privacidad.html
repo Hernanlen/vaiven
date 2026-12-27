@@ -14,7 +14,7 @@
 <main>
 <p><a href="./">Volver a Vaivén</a></p>
 <h1>Privacidad de Vaivén</h1>
-<p class="fecha">Vigente desde el 26 de diciembre de 2026</p>
+<p class="fecha">Vigente desde el 27 de diciembre de 2026</p>
 <p class="resumen">Vaivén no tiene cuentas, no pone anuncios propios y no mide lo que haces. La música viene de otros servicios, y esos servicios sí reciben datos cuando los usas.</p>
 
 <p>La aplicación para Android abre esta misma página en tu navegador y no recoge nada más.</p>
@@ -24,9 +24,10 @@
 <p>Para borrarlo, elimina los datos de este sitio en los ajustes de tu navegador.</p>
 
 <h2>YouTube y Google</h2>
-<p>Vaivén usa los servicios de API de YouTube (YouTube API Services). Los videos se ven con el reproductor oficial de YouTube.</p>
+<p>Vaivén usa los servicios de API de YouTube (YouTube API Services). Los videos se ven con el reproductor oficial de YouTube; si un video no se deja ver fuera de su página, Vaivén intenta reproducir solo su sonido.</p>
 <ul>
 <li>Al reproducir un video, ver su miniatura o abrir una lista, tu navegador se conecta con Google. Google recibe datos como tu dirección IP y puede guardar cookies u otra información en tu dispositivo, mostrar anuncios y medir su uso.</li>
+<li>Si el reproductor oficial no deja ver un video, tu navegador pide solo su sonido al servidor de Vaivén, que a su vez lo pide a YouTube y lo entrega por partes sin guardarlo. En ese caso Vercel y YouTube ven la petición y el identificador del video, y Google recibe la conexión desde el servidor de Vaivén en lugar de tu dispositivo. Vaivén recuerda en memoria por un rato la dirección temporal del audio para no pedirla de nuevo en cada trozo.</li>
 <li>Al buscar en todo YouTube, el texto pasa por el servidor de Vaivén y de ahí a Google. Si YouTube no deja ver un video aquí, Vaivén busca otra versión con el título de la canción de la misma forma. Vaivén no anota quién hizo la búsqueda. Los resultados se guardan hasta un día para no repetir la consulta.</li>
 </ul>
 <p>Se aplican las <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Condiciones de YouTube</a> y la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Política de privacidad de Google</a>.</p>

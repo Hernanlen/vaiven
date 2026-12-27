@@ -1,4 +1,4 @@
-// YouTube, siempre con su reproductor oficial y a la vista. Nunca se saca ni se descarga el sonido.
+// YouTube con su reproductor oficial siempre que se deja ver. Si no, Vaivén pide solo el sonido a api/audio.mjs.
 // - Sin clave: los videos oficiales de canciones y artistas conocidos se localizan en Wikidata.
 // - Búsqueda completa, con la API de YouTube (100 al día): en la página publicada pasa por api/youtube.mjs,
 //   que tiene la clave; en este equipo usa la clave que la persona pegó en Ayuda.
@@ -154,7 +154,7 @@ async function pedir(q, signal) {
   if (!v.length) return v;
   const d = await api('videos', { part: 'contentDetails,status', id: v.map((x) => x.id).join(',') }, datos.claveYt, signal).catch((e) => { if (e.name === 'AbortError') throw e; return null; });
   if (!d) return v;
-  // Los que tienen restricción de edad o no se dejan insertar solo se ven en YouTube. "licensedContent" es que los subió su dueño.
+  // Los que tienen restricción de edad o no se dejan insertar piden el sonido a api/audio.mjs. "licensedContent" es que los subió su dueño.
   const mas = new Map((d.items || []).map((x) => [x.id, x]));
   return v.filter((x) => mas.has(x.id))
     .map((x) => { const { contentDetails: c, status: s } = mas.get(x.id); return { ...x, duracion: aSegundos(c?.duration), oficial: !!c?.licensedContent, soloAlla: s?.embeddable === false || !!c?.contentRating?.ytRating }; });
@@ -192,9 +192,9 @@ async function buscarEnTodo(texto, signal, soloPortada = false) {
   return r;
 }
 
-// ---------- Videos que solo se ven en YouTube ----------
+// ---------- Videos que no se dejan ver fuera de YouTube ----------
 // Las discográficas bloquean fuera de YouTube casi todas las copias que suben otras personas (sobre todo las
-// de letras), y la búsqueda no lo dice. Por eso van aparte, y la que falla se recuerda una semana para avisar.
+// de letras), y la búsqueda no lo dice. Si una falla, se recuerda una semana para buscar otra versión antes.
 const SEMANA = 7 * 864e5;
 export const bloqueado = (ref) => Date.now() - (datos.bloqueados[ref.slice(2)] || 0) < SEMANA;
 export function apuntarBloqueado(ref) {
@@ -215,7 +215,7 @@ export async function otraVersion(f, gastar) {
   const palabras = [...new Set(nucleo(f))]; const tipo = tipoDe(f.titulo);
   if (!palabras.length) return null;
   const sirve = (c) => {
-    if (c.ref === f.ref || c.soloAlla || bloqueado(c.ref) || c.oficial === false || tipoDe(c.titulo) !== tipo) return false;
+    if (c.ref === f.ref || bloqueado(c.ref) || c.oficial === false || tipoDe(c.titulo) !== tipo) return false;
     if (f.duracion && c.duracion && Math.abs(f.duracion - c.duracion) > f.duracion * 0.2) return false;
     const x = new Set([...trozar(c.titulo), ...trozar(c.artista)]); const junto = trozar(c.artista).join('');
     return palabras.every((p) => x.has(p) || (p.length > 3 && junto.includes(p)));
