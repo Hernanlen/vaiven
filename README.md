@@ -21,6 +21,8 @@ Para publicar en Vercel no hace falta el servidor local: `api/` ya se despliega 
 | `.well-known/assetlinks.json` | Une la página con la aplicación de Android; si cambia la firma de la app, hay que cambiarlo |
 | `js/audius.js` | Busca y pide canciones a Audius |
 | `js/motor.js` | Reproducción, cola, aleatorio, repetir, pantalla bloqueada |
+| `js/invidious.js` | Puente Invidious: audio de videos restringidos y datos/recomendaciones del video |
+| `js/recomendar.js` | Elige los siguientes videos según tipo de música, vibra, género y autor |
 | `js/escena.js` | La tela que se mueve con el sonido (WebGL 2) |
 | `js/color.js` | Saca los colores de cada portada |
 | `js/almacen.js` | Lo que se recuerda: ajustes en `localStorage`, archivos en IndexedDB |
@@ -46,6 +48,11 @@ YouTube no deja reproducir algunos videos fuera de su página, y su búsqueda no
 - Si la búsqueda ya sabe que un video no se deja insertar o tiene restricción de edad, va directo al sonido sin intentar el reproductor oficial.
 - Si el audio falla, reintenta una vez con otra dirección del puente. Si aun así falla, lo cambia por la versión oficial de la misma canción y ofrece abrir el elegido en YouTube. Si no lo encuentra, pasa a la siguiente. Puede gastar una búsqueda, solo cuando la persona eligió esa canción o la tiene guardada.
 - Recuerda una semana los que fallaron para no volver a intentarlos.
+
+## Siguientes videos recomendados
+Al pulsar un video en los resultados de búsqueda de YouTube, Vaivén empieza a reproducirlo y consulta al puente Invidious los datos y las recomendaciones de ese video. Con eso elige los siguientes según el tipo de música (slowed, reverb, sped, remix, acústico, en vivo…), la vibra (calmada, energética, romántica, retro…), el género y el autor o título. Si las recomendaciones propias del video son pocas, completa con una búsqueda derivada de esos rasgos.
+
+Las elegidas se colocan justo después del video actual en la cola, moviendo las que ya estaban más adelante y sin duplicarlas. Si mientras tanto cambiaste de canción, no se toca la cola. Las que ya se conocen como bloqueadas o perdidas se descartan. Esto solo se activa al elegir un resultado de búsqueda; las listas, favoritas y archivos propios mantienen su orden.
 
 ## Normas que hay que mantener
 - YouTube: el reproductor oficial queda a la vista, sin nada encima, con sus anuncios y con un mínimo de 200 por 200. Si un video no se deja ver fuera de YouTube, Vaivén pide su audio aparte a través de un puente Invidious o de `api/audio.mjs` para oírlo dentro de la página y no lo guarda; eso usa el reproductor interno de YouTube y se aparta de las normas de la API. Hay una sola clave por aplicación y no se comparte. [Normas](https://developers.google.com/youtube/terms/developer-policies).

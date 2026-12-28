@@ -31,6 +31,8 @@ function ficha(id, titulo, artista, duracion = 0, oficial) {
     enlace: enlaceDe(id), propia: false, video: true, oficial,
   };
 }
+// Para los videos que llegan desde las recomendaciones de Invidious.
+export const fichaDeVideo = (id, { titulo, artista, duracion, oficial } = {}) => ficha(id, titulo, artista, duracion, oficial);
 
 async function traer(url, signal) {
   try { return await fetch(url, { signal }); } catch (e) {

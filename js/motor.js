@@ -2,6 +2,7 @@
 import { datos, guardar, audioPropio } from './almacen.js';
 import { urlDeAudio } from './audius.js';
 import { ficha, esPropia, completar, completarVideo, estaPerdida, recordar } from './catalogo.js';
+import { audio as urlInvidious, olvidar as olvidarInvidious } from './invidious.js';
 import * as yt from './youtube.js';
 
 export const motor = new EventTarget();
@@ -21,35 +22,7 @@ let fallos = 0;
 let quiere = false;      // la persona quiere que suene
 let elegida = true;      // la canción actual la eligió la persona, no le tocó por turno
 const porAudio = new Set(); // videos de YouTube que suenan con <audio> (solo sonido)
-const INVIDIOUS = 'https://yt.chocolatemoo53.com';
-const direcciones = new Map(); // id -> { url, expira } para no pedir el puente en cada trozo
 const reintentos = new Set(); // videos de YouTube a los que ya se reintentó el audio una vez
-
-// Busca una dirección de solo audio en un puente Invidious. Se usa cuando el reproductor oficial no deja ver el video.
-async function urlInvidious(id) {
-  const ahora = Date.now();
-  const guardada = direcciones.get(id);
-  if (guardada && guardada.expira > ahora) return guardada.url;
-  const r = await fetch(`${INVIDIOUS}/api/v1/videos/${encodeURIComponent(id)}?local=true`, {
-    headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000),
-  });
-  if (!r.ok) throw new Error('sin-audio');
-  const j = await r.json();
-  const formatos = (j.adaptiveFormats || []).filter((f) => f?.url && /^audio\//.test(f.type || ''));
-  const orden = (a, b) => (+b.bitrate || 0) - (+a.bitrate || 0);
-  const elegido = formatos.filter((f) => /^audio\/mp4/i.test(f.type || '')).sort(orden)[0]
-    || formatos.filter((f) => /^audio\/webm/i.test(f.type || '')).sort(orden)[0]
-    || formatos.sort(orden)[0];
-  if (!elegido) throw new Error('sin-audio');
-  let expira = ahora + 1800e3;
-  try {
-    const e = Number(new URL(elegido.url).searchParams.get('expire')) * 1000;
-    if (Number.isFinite(e) && e > ahora) expira = Math.min(expira, e - 60e3);
-  } catch { /* se queda con media hora */ }
-  direcciones.set(id, { url: elegido.url, expira });
-  if (direcciones.size > 40) direcciones.delete(direcciones.keys().next().value);
-  return elegido.url;
-}
 
 // ---------- Sonido ----------
 function prepararSonido() {
@@ -226,7 +199,7 @@ function fallar(ref, motivo) {
       // El puente Invidious a veces devuelve un servidor de audio caído: se pide otra dirección y se reintenta una vez.
       if (porAudio.has(ref) && !reintentos.has(ref) && navigator.onLine !== false) {
         reintentos.add(ref);
-        direcciones.delete(ref.slice(2));
+        olvidarInvidious(ref.slice(2));
         const seg = segundo() || datos.segundo || 0;
         soltar();
         datos.segundo = seg;
@@ -333,6 +306,31 @@ export function agregarACola(refs, enseguida = false) {
   datos.base?.push(...refs);
   if (vacia) { datos.indice = 0; datos.segundo = 0; avisar('cancion'); }
   guardar(); avisar('cola');
+}
+// Pone canciones justo después de la actual: las que ya venían más adelante se mueven a ese hueco
+// y las que ya sonaron no se repiten. Así el siguiente video es el recomendado y la cola no se duplica.
+export function ponerDespues(refs) {
+  const actualRef = actual();
+  if (!actualRef || !refs.length) return 0;
+  const i = datos.indice;
+  const puestas = [];
+  for (const r of refs) {
+    if (!r || r === actualRef || puestas.includes(r)) continue;
+    let antes = datos.cola.indexOf(r);
+    if (antes >= 0 && antes < i) continue;
+    while (antes > i) { datos.cola.splice(antes, 1); antes = datos.cola.indexOf(r); }
+    puestas.push(r);
+  }
+  if (!puestas.length) return 0;
+  datos.cola.splice(i + 1, 0, ...puestas);
+  if (datos.base) {
+    const base = datos.base.filter((r) => !puestas.includes(r));
+    const k = base.indexOf(actualRef);
+    if (k >= 0) base.splice(k + 1, 0, ...puestas); else base.push(...puestas);
+    datos.base = base;
+  }
+  guardar(); avisar('cola');
+  return puestas.length;
 }
 export function quitarDeCola(i) {
   const era = i === datos.indice;

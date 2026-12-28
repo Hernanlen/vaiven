@@ -28,6 +28,7 @@
 <ul>
 <li>Al reproducir un video, ver su miniatura o abrir una lista, tu navegador se conecta con Google. Google recibe datos como tu dirección IP y puede guardar cookies u otra información en tu dispositivo, mostrar anuncios y medir su uso.</li>
 <li>Si el reproductor oficial no deja ver un video, tu navegador pide solo su sonido. Primero consulta a un puente Invidious público (<strong>yt.chocolatemoo53.com</strong>) la dirección temporal del audio y luego pide el sonido por partes a ese puente, sin guardarlo. En ese caso Invidious y Google ven tu dirección IP y el identificador del video. Si el puente no responde, tu navegador pide el sonido al servidor de Vaivén, que a su vez lo pide a YouTube y lo entrega por partes sin guardarlo; entonces Vercel y YouTube ven la petición y Google recibe la conexión desde el servidor de Vaivén. Vaivén recuerda en memoria por un rato la dirección temporal del audio para no pedirla de nuevo en cada trozo.</li>
+<li>Al reproducir un video desde los resultados de búsqueda, tu navegador consulta al mismo puente Invidious los datos de ese video (tipo de música, género y recomendaciones) para elegir los siguientes videos de la cola. Si hacen falta más, consulta también su buscador. En esas peticiones Invidious y Google ven tu dirección IP y el identificador o los términos derivados del video. Las recomendaciones se recuerdan en memoria por un rato y no se guardan en tu dispositivo.</li>
 <li>Al buscar en todo YouTube, el texto pasa por el servidor de Vaivén y de ahí a Google. Si YouTube no deja ver un video aquí, Vaivén busca otra versión con el título de la canción de la misma forma. Vaivén no anota quién hizo la búsqueda. Los resultados se guardan hasta un día para no repetir la consulta.</li>
 </ul>
 <p>Se aplican las <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Condiciones de YouTube</a> y la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Política de privacidad de Google</a>.</p>
@@ -36,7 +37,7 @@
 <ul>
 <li><strong>Audius</strong> recibe lo que buscas y las canciones que escuchas de su catálogo, junto con tu dirección IP. <a href="https://audius.co/legal/privacy-policy" target="_blank" rel="noopener">Privacidad de Audius</a>.</li>
 <li><strong>Wikidata</strong> recibe el texto que buscas cuando la búsqueda completa de YouTube no está disponible. <a href="https://foundation.wikimedia.org/wiki/Policy:Privacy_policy" target="_blank" rel="noopener">Privacidad de Wikimedia</a>.</li>
-<li><strong>Invidious</strong>: el puente público <strong>yt.chocolatemoo53.com</strong> recibe tu dirección IP y el identificador del video cuando Vaivén pide solo el audio de un video que no se deja ver fuera de YouTube.</li>
+<li><strong>Invidious</strong>: el puente público <strong>yt.chocolatemoo53.com</strong> recibe tu dirección IP y el identificador del video cuando Vaivén pide solo el audio de un video que no se deja ver fuera de YouTube o cuando pide datos y recomendaciones para elegir los siguientes videos.</li>
 <li><strong>Vercel</strong> aloja esta página y recibe datos técnicos de cada visita, como la dirección IP y el texto de las búsquedas que pasan por su servidor. <a href="https://vercel.com/legal/privacy-policy" target="_blank" rel="noopener">Privacidad de Vercel</a>.</li>
 </ul>
 

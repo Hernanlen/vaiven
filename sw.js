@@ -1,9 +1,9 @@
 // Guarda solo la aplicación, para que abra sin internet.
 // Nunca toca lo que viene de Audius o de YouTube (incluido /api/audio): no se conserva entre visitas.
-const CAJA = 'vaiven-app-6';
+const CAJA = 'vaiven-app-7';
 const PIEZAS = [
   './', 'index.html', 'privacidad.html', 'css/app.css', 'css/privacidad.css', 'manifest.webmanifest',
-  'js/app.js', 'js/piezas.js', 'js/almacen.js', 'js/audius.js', 'js/youtube.js', 'js/catalogo.js', 'js/etiquetas.js', 'js/motor.js', 'js/escena.js', 'js/color.js',
+  'js/app.js', 'js/piezas.js', 'js/almacen.js', 'js/audius.js', 'js/youtube.js', 'js/catalogo.js', 'js/etiquetas.js', 'js/motor.js', 'js/escena.js', 'js/color.js', 'js/invidious.js', 'js/recomendar.js',
   'assets/fuentes/familjen-grotesk.woff2', 'assets/iconos/icono-192.png', 'assets/iconos/icono-512.png',
 ];
 self.addEventListener('install', (e) => {

@@ -4,6 +4,7 @@ import * as audius from './audius.js';
 import * as yt from './youtube.js';
 import { ficha, propias, esPropia, recordar, completar, completarVideo, sePuedeTocar, estaPerdida, cargarPropias, agregarArchivos, quitarPropia } from './catalogo.js';
 import * as m from './motor.js';
+import { recomendar } from './recomendar.js';
 import { crearEscena } from './escena.js';
 import { paletaDe, aRgb, portadaTejida, franjasDe } from './color.js';
 
@@ -272,11 +273,27 @@ function llegar(li, ref, i, donde) {
   completarVideo(ref).then(() => { if (li.isConnected) { li.replaceWith(fila(ref, i, donde)); marcarActual(); } }).catch(() => {});
 }
 
+let turnoRec = 0;
+async function recomendarDesde(ref) {
+  const mio = ++turnoRec;
+  try {
+    const lista = await recomendar(ref.slice(2));
+    if (mio !== turnoRec || m.actual() !== ref) return;
+    const refs = lista.map((x) => `y:${x.id}`).filter((r) => !yt.bloqueado(r) && !estaPerdida(r));
+    if (!refs.length) return;
+    const fichas = lista.filter((x) => refs.includes(`y:${x.id}`))
+      .map((x) => yt.fichaDeVideo(x.id, { titulo: x.titulo, artista: x.artista, duracion: x.duracion }));
+    recordar(fichas);
+    m.ponerDespues(fichas.map((f) => f.ref));
+  } catch { /* si el puente no responde, se queda con la cola de la búsqueda */ }
+}
 function tocarFila(ref, i, donde) {
   if (donde.tipo === 'cola') return i === datos.indice ? m.alternar() : m.saltarA(i);
   if (ref === m.actual()) return m.alternar();
   const refs = donde.refs.filter((r) => sePuedeTocar(r));
+  turnoRec++;
   m.tocarLista(refs, Math.max(0, refs.indexOf(ref)));
+  if (donde.tipo === 'youtube' && yt.esVideo(ref)) recomendarDesde(ref);
 }
 
 function pintarFilas(refs, donde) {
@@ -886,7 +903,7 @@ $('#ayuda').addEventListener('click', ayuda);
 addEventListener('online', () => { if (explorar.estado === 'error') traer(); if (datos.cola.length && !ficha(m.actual())) m.recuperar().catch(() => {}); });
 
 // YouTube pide que se acepte la política de privacidad antes de usar la página publicada.
-const POLITICA = '2026-12-27-2';
+const POLITICA = '2026-12-27-3';
 function pedirPermiso() {
   if (yt.enEsteEquipo || datos.acepto === POLITICA) return;
   const respuesta = ventana('Escucha con Vaivén',
