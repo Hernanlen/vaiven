@@ -42,13 +42,13 @@ Con la búsqueda completa aparece la opción **Solo portada**: pone primero los 
 YouTube no deja reproducir algunos videos fuera de su página, y su búsqueda no lo avisa. Casi siempre son copias subidas por otras personas (letras, audios) o videos con restricción de edad. Vaivén hace esto:
 
 - Pone primero los videos oficiales (`licensedContent`) y deja los demás en "Subidas por otras personas".
-- Intenta reproducirlos con el reproductor oficial. Si YouTube lo impide, Vaivén pide solo el sonido a `api/audio.mjs`: la función consulta el reproductor interno de YouTube y pasa el audio por partes a la página, sin guardarlo. Se ve la portada y la tela se mueve con la música.
+- Intenta reproducirlos con el reproductor oficial. Si YouTube lo impide, Vaivén pide solo el sonido: primero consulta desde el navegador un puente Invidious público (`yt.chocolatemoo53.com`), que devuelve una dirección temporal de audio y la sirve por partes sin pasar por Vercel. Si el puente no responde, recurre a `api/audio.mjs`, que consulta el reproductor interno de YouTube. Se ve la portada y la tela se mueve con la música.
 - Si la búsqueda ya sabe que un video no se deja insertar o tiene restricción de edad, va directo al sonido sin intentar el reproductor oficial.
-- Si aun así falla, lo cambia por la versión oficial de la misma canción y ofrece abrir el elegido en YouTube. Si no lo encuentra, pasa a la siguiente. Puede gastar una búsqueda, solo cuando la persona eligió esa canción o la tiene guardada.
+- Si el audio falla, reintenta una vez con otra dirección del puente. Si aun así falla, lo cambia por la versión oficial de la misma canción y ofrece abrir el elegido en YouTube. Si no lo encuentra, pasa a la siguiente. Puede gastar una búsqueda, solo cuando la persona eligió esa canción o la tiene guardada.
 - Recuerda una semana los que fallaron para no volver a intentarlos.
 
 ## Normas que hay que mantener
-- YouTube: el reproductor oficial queda a la vista, sin nada encima, con sus anuncios y con un mínimo de 200 por 200. Si un video no se deja ver fuera de YouTube, Vaivén pide su audio aparte a través de `api/audio.mjs` para oírlo dentro de la página y no lo guarda; eso usa el reproductor interno de YouTube y se aparta de las normas de la API. Hay una sola clave por aplicación y no se comparte. [Normas](https://developers.google.com/youtube/terms/developer-policies).
+- YouTube: el reproductor oficial queda a la vista, sin nada encima, con sus anuncios y con un mínimo de 200 por 200. Si un video no se deja ver fuera de YouTube, Vaivén pide su audio aparte a través de un puente Invidious o de `api/audio.mjs` para oírlo dentro de la página y no lo guarda; eso usa el reproductor interno de YouTube y se aparta de las normas de la API. Hay una sola clave por aplicación y no se comparte. [Normas](https://developers.google.com/youtube/terms/developer-policies).
 - YouTube pide aceptar una política de privacidad antes de entrar. Está en `privacidad.html`. Si cambia lo que se hace con los datos, cambia también la fecha `POLITICA` de `js/app.js` para volver a pedir permiso.
 - Audius: quien publica la página acepta las condiciones de su API. Con muchas visitas puede hacer falta una clave gratuita, que se pide en su página.
 

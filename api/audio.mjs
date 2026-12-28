@@ -3,11 +3,14 @@
 // Se usa solo cuando el reproductor oficial falla o la búsqueda avisa de que no se puede insertar.
 const PLAYER = 'https://www.youtube.com/youtubei/v1/player?prettyPrint=false&alt=json';
 const VISITOR = 'https://www.youtube.com/sw.js_data';
+const INVIDIOUS = ['https://yt.chocolatemoo53.com'];
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15';
+const UA_INVIDIOUS = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
 const ID = /^[\w-]{11}$/;
 const TROZO = 2 * 1024 * 1024; // 2 MiB por respuesta, por debajo del límite de 4,5 MB de Vercel
 const CACHE = new Map(); // id -> { url, tipo, largo, expira }
 let visitante = null;
+let sinInnerTube = 0;
 
 class Fallo extends Error {
   constructor(tipo, estado = 502) { super(tipo); this.tipo = tipo; this.estado = estado; }
@@ -74,32 +77,58 @@ async function pedirPlayer(id) {
   return { r, j };
 }
 
+async function pedirInvidious(id) {
+  for (const base of INVIDIOUS) {
+    try {
+      const r = await fetch(`${base}/api/v1/videos/${encodeURIComponent(id)}?local=true`, {
+        headers: { accept: 'application/json', 'user-agent': UA_INVIDIOUS },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) continue;
+      const j = await r.json().catch(() => null);
+      const formatos = (j?.adaptiveFormats || [])
+        .filter((f) => f?.url && (f.type || '').startsWith('audio/'))
+        .map((f) => ({ url: f.url, mimeType: f.type, bitrate: f.bitrate, contentLength: f.clen }));
+      if (formatos.length) return guardarElegido(id, formatos);
+    } catch { /* se prueba el siguiente puente */ }
+  }
+  throw new Fallo('no-audio', 404);
+}
+
 async function resolver(id, forzar = false) {
   const ahora = Date.now();
   const guardado = CACHE.get(id);
   if (!forzar && guardado && guardado.expira > ahora) return guardado;
-  const pedir = async () => {
-    const { r, j } = await pedirPlayer(id).catch(() => { throw new Fallo('youtube'); });
-    if (!r.ok) throw new Fallo('youtube');
-    return j;
-  };
-  let j = await pedir();
-  let estado = j?.playabilityStatus?.status;
-  // Si YouTube pide iniciar sesión suele ser un visitante caducado: se pide otro y se reintenta una vez.
-  if (estado === 'LOGIN_REQUIRED') {
-    visitante = null;
-    j = await pedir();
-    estado = j?.playabilityStatus?.status;
+  if (sinInnerTube < ahora) {
+    try {
+      const pedir = async () => {
+        const { r, j } = await pedirPlayer(id).catch(() => { throw new Fallo('youtube'); });
+        if (!r.ok) throw new Fallo('youtube');
+        return j;
+      };
+      let j = await pedir();
+      let estado = j?.playabilityStatus?.status;
+      // Si YouTube pide iniciar sesión suele ser un visitante caducado: se pide otro y se reintenta una vez.
+      if (estado === 'LOGIN_REQUIRED') {
+        visitante = null;
+        j = await pedir();
+        estado = j?.playabilityStatus?.status;
+      }
+      if (estado === 'OK') return guardarFormato(id, j);
+      if (estado === 'LOGIN_REQUIRED') sinInnerTube = Date.now() + 10 * 60e3;
+    } catch (e) {
+      if (!(e instanceof Fallo) || e.tipo !== 'youtube') throw e;
+      sinInnerTube = Date.now() + 10 * 60e3;
+    }
   }
-  if (estado !== 'OK') throw new Fallo('no-audio', 404);
-  return guardarFormato(id, j);
+  // Desde servidores de Vercel YouTube suele pedir inicio de sesión; se resuelve por un puente Invidious.
+  return pedirInvidious(id);
 }
 
-function guardarFormato(id, j) {
-  const formatos = (j.streamingData?.adaptiveFormats || []).filter((f) => f?.url && (f.mimeType || '').startsWith('audio/'));
+function guardarElegido(id, formatos) {
   const orden = (a, b) => (+b.bitrate || 0) - (+a.bitrate || 0);
-  const elegido = formatos.filter((f) => /^audio\/mp4/i.test(f.mimeType)).sort(orden)[0]
-    || formatos.filter((f) => /^audio\/webm/i.test(f.mimeType)).sort(orden)[0]
+  const elegido = formatos.filter((f) => /^audio\/mp4/i.test(f.mimeType || '')).sort(orden)[0]
+    || formatos.filter((f) => /^audio\/webm/i.test(f.mimeType || '')).sort(orden)[0]
     || formatos.sort(orden)[0];
   if (!elegido) throw new Fallo('no-audio', 404);
   const ahora = Date.now();
@@ -115,6 +144,11 @@ function guardarFormato(id, j) {
   CACHE.set(id, dato);
   if (CACHE.size > 60) CACHE.delete(CACHE.keys().next().value);
   return dato;
+}
+
+function guardarFormato(id, j) {
+  const formatos = (j.streamingData?.adaptiveFormats || []).filter((f) => f?.url && (f.mimeType || '').startsWith('audio/'));
+  return guardarElegido(id, formatos);
 }
 
 // Devuelve el rango que se pide a YouTube y el estado que se le responde al navegador.

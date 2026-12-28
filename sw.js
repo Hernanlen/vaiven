@@ -1,6 +1,6 @@
 // Guarda solo la aplicación, para que abra sin internet.
 // Nunca toca lo que viene de Audius o de YouTube (incluido /api/audio): no se conserva entre visitas.
-const CAJA = 'vaiven-app-5';
+const CAJA = 'vaiven-app-6';
 const PIEZAS = [
   './', 'index.html', 'privacidad.html', 'css/app.css', 'css/privacidad.css', 'manifest.webmanifest',
   'js/app.js', 'js/piezas.js', 'js/almacen.js', 'js/audius.js', 'js/youtube.js', 'js/catalogo.js', 'js/etiquetas.js', 'js/motor.js', 'js/escena.js', 'js/color.js',

@@ -886,7 +886,7 @@ $('#ayuda').addEventListener('click', ayuda);
 addEventListener('online', () => { if (explorar.estado === 'error') traer(); if (datos.cola.length && !ficha(m.actual())) m.recuperar().catch(() => {}); });
 
 // YouTube pide que se acepte la política de privacidad antes de usar la página publicada.
-const POLITICA = '2026-12-27-1';
+const POLITICA = '2026-12-27-2';
 function pedirPermiso() {
   if (yt.enEsteEquipo || datos.acepto === POLITICA) return;
   const respuesta = ventana('Escucha con Vaivén',

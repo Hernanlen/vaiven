@@ -21,6 +21,35 @@ let fallos = 0;
 let quiere = false;      // la persona quiere que suene
 let elegida = true;      // la canción actual la eligió la persona, no le tocó por turno
 const porAudio = new Set(); // videos de YouTube que suenan con <audio> (solo sonido)
+const INVIDIOUS = 'https://yt.chocolatemoo53.com';
+const direcciones = new Map(); // id -> { url, expira } para no pedir el puente en cada trozo
+const reintentos = new Set(); // videos de YouTube a los que ya se reintentó el audio una vez
+
+// Busca una dirección de solo audio en un puente Invidious. Se usa cuando el reproductor oficial no deja ver el video.
+async function urlInvidious(id) {
+  const ahora = Date.now();
+  const guardada = direcciones.get(id);
+  if (guardada && guardada.expira > ahora) return guardada.url;
+  const r = await fetch(`${INVIDIOUS}/api/v1/videos/${encodeURIComponent(id)}?local=true`, {
+    headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) throw new Error('sin-audio');
+  const j = await r.json();
+  const formatos = (j.adaptiveFormats || []).filter((f) => f?.url && /^audio\//.test(f.type || ''));
+  const orden = (a, b) => (+b.bitrate || 0) - (+a.bitrate || 0);
+  const elegido = formatos.filter((f) => /^audio\/mp4/i.test(f.type || '')).sort(orden)[0]
+    || formatos.filter((f) => /^audio\/webm/i.test(f.type || '')).sort(orden)[0]
+    || formatos.sort(orden)[0];
+  if (!elegido) throw new Error('sin-audio');
+  let expira = ahora + 1800e3;
+  try {
+    const e = Number(new URL(elegido.url).searchParams.get('expire')) * 1000;
+    if (Number.isFinite(e) && e > ahora) expira = Math.min(expira, e - 60e3);
+  } catch { /* se queda con media hora */ }
+  direcciones.set(id, { url: elegido.url, expira });
+  if (direcciones.size > 40) direcciones.delete(direcciones.keys().next().value);
+  return elegido.url;
+}
 
 // ---------- Sonido ----------
 function prepararSonido() {
@@ -113,7 +142,9 @@ async function cargar(ref, desde = 0) {
     src = urlLocal = URL.createObjectURL(b);
   } else if (yt.esVideo(ref)) {
     porAudio.add(ref);
-    src = `api/audio?id=${encodeURIComponent(ref.slice(2))}`;
+    const id = ref.slice(2);
+    try { src = await urlInvidious(id); } catch { src = `api/audio?id=${encodeURIComponent(id)}`; }
+    if (mio !== turno) return false;
   } else src = urlDeAudio(ref);
   cargada = ref;
   audio.src = src;
@@ -131,17 +162,20 @@ export async function sonar() {
   quiere = true;
   if (usaAudio(ref)) prepararSonido();
   avisar('estado');
+  let mio = turno;
   try {
     if (cargada !== ref) {
       const listo = await cargar(ref, datos.segundo);
       if (!listo) return;
       if (enVideo()) { if (!quiere) yt.pausar(); return; }
+      mio = turno;
     } else if (enVideo()) { yt.tocar(); return; }
     if (quiere) await audio.play();
   } catch (e) {
     if (e.name === 'AbortError') return;
     if (e.name === 'NotAllowedError') { quiere = false; avisar('estado'); return; }
-    if (actual() === ref) fallar(ref);
+    // Si mientras tanto se reintentó o cambió la canción, este error ya es viejo.
+    if (actual() === ref && turno === mio) fallar(ref);
   }
 }
 export function pausar() {
@@ -189,6 +223,17 @@ function fallar(ref, motivo) {
     }
     if (usaAudio(ref)) {
       const cod = motivo && typeof motivo === 'object' ? motivo.audio : 0;
+      // El puente Invidious a veces devuelve un servidor de audio caído: se pide otra dirección y se reintenta una vez.
+      if (porAudio.has(ref) && !reintentos.has(ref) && navigator.onLine !== false) {
+        reintentos.add(ref);
+        direcciones.delete(ref.slice(2));
+        const seg = segundo() || datos.segundo || 0;
+        soltar();
+        datos.segundo = seg;
+        avisar('cancion'); avisar('estado');
+        sonar();
+        return;
+      }
       if (cod === 2 || navigator.onLine === false) {
         fallos++;
         avisar('fallo', { ref, motivo: 0, seguir: false });
@@ -345,7 +390,7 @@ function recordarSegundo(ya = false) {
 }
 audio.addEventListener('timeupdate', () => { recordarSegundo(); avisar('tiempo'); });
 audio.addEventListener('durationchange', () => { avisar('tiempo'); posicionDelSistema(); });
-audio.addEventListener('playing', () => { fallos = 0; avisar('carga', false); avisar('estado'); posicionDelSistema(); });
+audio.addEventListener('playing', () => { fallos = 0; if (cargada) reintentos.delete(cargada); avisar('carga', false); avisar('estado'); posicionDelSistema(); });
 audio.addEventListener('waiting', () => avisar('carga', true));
 audio.addEventListener('loadstart', () => quiere && avisar('carga', true));
 audio.addEventListener('canplay', () => avisar('carga', false));
